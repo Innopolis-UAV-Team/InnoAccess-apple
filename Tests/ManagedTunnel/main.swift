@@ -46,6 +46,8 @@ func openUtun() {
     check(connected == 0, "utun interface")
 }
 
+setbuf(stdout, nil) // a crash must not lose the output
+
 let key = PrivateKey()
 // nobody listens there: the tunnel starts without the coordinator
 let text = """
