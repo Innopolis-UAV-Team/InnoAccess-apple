@@ -83,7 +83,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         logTunnelConfigurationSummary(tunnelConfiguration)
 
         if tunnelConfiguration.isManaged {
-            let managedTunnel = ManagedTunnel(tunnelConfiguration: tunnelConfiguration, adapter: adapter, provider: self)
+            let managedTunnel = ManagedTunnel(tunnelConfiguration: tunnelConfiguration, adapter: adapter) { [weak self] settings, completionHandler in
+                self?.setTunnelNetworkSettings(settings, completionHandler: completionHandler)
+            }
             self.managedTunnel = managedTunnel
             managedTunnel.start { error in
                 if let error = error {

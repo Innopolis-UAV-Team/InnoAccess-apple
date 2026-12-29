@@ -15,15 +15,6 @@ enum PacketTunnelProviderError: String, Error { // of NETunnelProviderProtocol+E
     case couldNotSetNetworkSettings
 }
 
-final class FakeProvider: NEPacketTunnelProvider {
-    var applied: NEPacketTunnelNetworkSettings?
-
-    override func setTunnelNetworkSettings(_ settings: NETunnelNetworkSettings?, completionHandler: ((Error?) -> Void)? = nil) {
-        applied = settings as? NEPacketTunnelNetworkSettings
-        completionHandler?(nil)
-    }
-}
-
 func check(_ ok: Bool, _ what: String) {
     print(ok ? "ok: \(what)" : "FAILED: \(what)")
     if !ok { exit(1) }
@@ -75,12 +66,16 @@ let plain = try TunnelConfiguration(fromWgQuickConfig: text.replacingOccurrences
 check(!plain.isManaged && plain != parsed, "a config without them is a plain tunnel")
 
 openUtun()
-let provider = FakeProvider()
-let adapter = WireGuardAdapter(with: provider) { _, message in print("go: \(message)") }
+// without the VPN entitlement the system creates no provider; the adapter only needs one for tunnels of its own
+let adapter = WireGuardAdapter(with: NEPacketTunnelProvider()) { _, message in print("go: \(message)") }
 check(adapter.interfaceName?.hasPrefix("utun") == true, "the adapter finds the interface")
 
 for round in 1...2 { // the system may start a tunnel again in the same process
-    let tunnel = ManagedTunnel(tunnelConfiguration: parsed, adapter: adapter, provider: provider)
+    var settings: NEPacketTunnelNetworkSettings?
+    let tunnel = ManagedTunnel(tunnelConfiguration: parsed, adapter: adapter) { newSettings, completionHandler in
+        settings = newSettings
+        completionHandler(nil)
+    }
     let started = DispatchSemaphore(value: 0)
     var startError: Error?
     tunnel.start { error in
@@ -88,7 +83,6 @@ for round in 1...2 { // the system may start a tunnel again in the same process
         started.signal()
     }
     check(started.wait(timeout: .now() + 20) == .success && startError == nil, "start \(round)")
-    let settings = provider.applied
     print("routes: \(settings?.ipv4Settings?.includedRoutes ?? []), excluded: \(settings?.ipv4Settings?.excludedRoutes ?? [])")
     check(settings?.mtu?.intValue ?? 0 >= 1280, "MTU")
     check(settings?.dnsSettings?.servers == ["10.99.0.1"] && settings?.dnsSettings?.searchDomains == ["example.com"], "DNS")
@@ -105,5 +99,4 @@ for round in 1...2 { // the system may start a tunnel again in the same process
     let stopping = Date()
     tunnel.stop()
     check(Date().timeIntervalSince(stopping) < 6 && tunnel.runtimeConfiguration() == nil, "stop \(round)")
-    provider.applied = nil
 }

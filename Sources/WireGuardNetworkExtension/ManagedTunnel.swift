@@ -7,6 +7,9 @@ import NetworkExtension
 /// Runs a managed config of wg-portal. Go chooses the node and the transport (api-managed.go) and asks this class to apply
 /// the network settings it needs, again after every change of routes.
 final class ManagedTunnel {
+    /// NEPacketTunnelProvider.setTunnelNetworkSettings
+    typealias SetNetworkSettings = (NEPacketTunnelNetworkSettings, @escaping (Error?) -> Void) -> Void
+
     private struct Settings: Decodable {
         let mtu: Int
         let routes: [String]?
@@ -21,14 +24,14 @@ final class ManagedTunnel {
 
     private let tunnelConfiguration: TunnelConfiguration
     private let adapter: WireGuardAdapter // passes on Go's log and knows the interface
-    private weak var provider: NEPacketTunnelProvider?
+    private let setNetworkSettings: SetNetworkSettings
     private let networkMonitor = NWPathMonitor()
     private let finished = DispatchSemaphore(value: 0)
 
-    init(tunnelConfiguration: TunnelConfiguration, adapter: WireGuardAdapter, provider: NEPacketTunnelProvider) {
+    init(tunnelConfiguration: TunnelConfiguration, adapter: WireGuardAdapter, setNetworkSettings: @escaping SetNetworkSettings) {
         self.tunnelConfiguration = tunnelConfiguration
         self.adapter = adapter
-        self.provider = provider
+        self.setNetworkSettings = setNetworkSettings
     }
 
     /// The completion handler is called once, when the first settings are applied.
@@ -97,7 +100,7 @@ final class ManagedTunnel {
 
             var systemError: Error?
             let applied = DispatchSemaphore(value: 0)
-            provider?.setTunnelNetworkSettings(networkSettings) { error in
+            setNetworkSettings(networkSettings) { error in
                 systemError = error
                 applied.signal()
             }
