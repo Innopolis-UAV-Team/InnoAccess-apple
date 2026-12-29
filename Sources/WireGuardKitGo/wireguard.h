@@ -20,16 +20,11 @@ extern void wgBumpSockets(int handle);
 extern void wgDisableSomeRoamingForBrokenMobileSemantics(int handle);
 extern const char *wgVersion();
 
-typedef void (*libxray_sockcallback)(uintptr_t fd, void* ctx);
-extern char *LibXrayCutGeoData(const char *datDir, const char *dstDir, const char *cutCodePath);
-extern char *LibXrayLoadGeoData(const char *datDir, const char *name, const char *geoType);
-extern char *LibXrayPing(const char *datDir, const char *configPath, int timeout, const char *url, const char *proxy);
-extern char *LibXrayQueryStats(const char *server, const char *dir);
-extern char *LibXrayCustomUUID(const char *text);
-extern char *LibXrayTestXray(const char *datDir, const char *configPath);
-extern char *LibXrayRunXray(const char *datDir, const char *configPath, int64_t maxMemory);
-extern char *LibXrayStopXray();
-extern char *LibXrayXrayVersion();
-extern char* LibXraySetSockCallback(libxray_sockcallback cb, void* ctx);
+extern char *wgManagedStart(const char *config, const char *state_path, const char *version);
+extern void wgManagedStop(void);
+extern char *wgManagedNext(void);
+extern void wgManagedGive(int32_t tun_fd);
+extern void wgManagedNetworkChanged(int32_t online);
+extern char *wgManagedGetConfig(void);
 
 #endif

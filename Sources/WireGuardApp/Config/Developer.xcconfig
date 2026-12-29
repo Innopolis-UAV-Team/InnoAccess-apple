@@ -1,10 +1,7 @@
-// Developer.xcconfig
+// Whose Apple developer account signs the apps: put the DEVELOPMENT_TEAM (Team ID) into Local.xcconfig, next to this file.
+// It is not in git. The ids need the Network Extensions and App Groups capabilities in that account.
+DEVELOPMENT_TEAM =
+APP_ID_IOS = ru.innospector.innoaccess
+APP_ID_MACOS = ru.innospector.innoaccess
 
-// You Apple developer account's Team ID
-DEVELOPMENT_TEAM = X7UJ388FXK
-
-// The bundle identifier of the apps.
-// Should be an app id created at developer.apple.com
-// with Network Extensions capabilty.
-APP_ID_IOS = org.amnezia.awg
-APP_ID_MACOS = org.amnezia.awg
+#include? "Local.xcconfig"

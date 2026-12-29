@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "WireGuardKit",
     platforms: [
-        .macOS(.v12),
+        .macOS(.v13),
         .iOS(.v15)
     ],
     products: [
@@ -31,7 +31,7 @@ let package = Package(
                 "go.mod",
                 "go.sum",
                 "api-apple.go",
-                "api-xray.go",
+                "api-managed.go",
                 "Makefile"
             ],
             publicHeadersPath: ".",

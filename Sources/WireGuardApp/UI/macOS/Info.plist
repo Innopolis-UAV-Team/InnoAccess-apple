@@ -55,7 +55,7 @@
 
 Copyright © 2024 Amnezia. All Rights Reserved.</string>
 	<key>NSPrincipalClass</key>
-	<string>AmneziaWG.Application</string>
+	<string>InnoAccess.Application</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

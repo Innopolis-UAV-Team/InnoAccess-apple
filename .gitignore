@@ -46,3 +46,8 @@ output
 
 # Vim
 .*.sw*
+
+# InnoAccess
+Local.xcconfig
+Sources/WireGuardKitGo/out
+Sources/WireGuardKitGo/.tmp

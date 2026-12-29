@@ -51,34 +51,6 @@ class SettingsTableViewController: UITableViewController {
 
         tableView.register(KeyValueCell.self)
         tableView.register(ButtonCell.self)
-
-        tableView.tableFooterView = UIImageView(image: UIImage(named: "wireguard.pdf"))
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        guard let logo = tableView.tableFooterView else { return }
-
-        let bottomPadding = max(tableView.layoutMargins.bottom, 10)
-        let fullHeight = max(tableView.contentSize.height, tableView.bounds.size.height - tableView.layoutMargins.top - bottomPadding)
-
-        let imageAspectRatio = logo.intrinsicContentSize.width / logo.intrinsicContentSize.height
-
-        var height = tableView.estimatedRowHeight * 1.5
-        var width = height * imageAspectRatio
-        let maxWidth = view.bounds.size.width - max(tableView.layoutMargins.left + tableView.layoutMargins.right, 20)
-        if width > maxWidth {
-            width = maxWidth
-            height = width / imageAspectRatio
-        }
-
-        let needsReload = height != logo.frame.height
-
-        logo.frame = CGRect(x: (view.bounds.size.width - width) / 2, y: fullHeight - height, width: width, height: height)
-
-        if needsReload {
-            tableView.tableFooterView = logo
-        }
     }
 
     @objc func doneTapped() {
@@ -91,7 +63,7 @@ class SettingsTableViewController: UITableViewController {
             guard let tunnelsManager = self.tunnelsManager else { return }
             guard let destinationDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
 
-            let destinationURL = destinationDir.appendingPathComponent("amneziawg-export.zip")
+            let destinationURL = destinationDir.appendingPathComponent("innoaccess-export.zip")
             _ = FileManager.deleteFile(at: destinationURL)
 
             let count = tunnelsManager.numberOfTunnels()

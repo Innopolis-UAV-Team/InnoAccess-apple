@@ -777,7 +777,10 @@ class TunnelViewModel {
     private(set) var interfaceData: InterfaceData
     private(set) var peersData: [PeerData]
 
+    private let managedLines: [String]
+
     init(tunnelConfiguration: TunnelConfiguration?) {
+        managedLines = tunnelConfiguration?.managedLines ?? []
         let interfaceData = InterfaceData()
         var peersData = [PeerData]()
         if let tunnelConfiguration = tunnelConfiguration {
@@ -856,6 +859,7 @@ class TunnelViewModel {
             }
 
             let tunnelConfiguration = TunnelConfiguration(name: interfaceConfiguration.0, interface: interfaceConfiguration.1, peers: peerConfigurations)
+            tunnelConfiguration.managedLines = managedLines
             return .saved(tunnelConfiguration)
         }
     }

@@ -106,6 +106,7 @@ extension TunnelConfiguration {
 
         if let interfaceConfiguration = interfaceConfiguration {
             self.init(name: base?.name, interface: interfaceConfiguration, peers: peerConfigurations)
+            managedLines = base?.managedLines ?? []
         } else {
             throw ParseError.noInterface
         }

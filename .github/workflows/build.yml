@@ -1,0 +1,36 @@
+name: Build
+
+# Both apps, without signing. On Intel: GitHub is often out of Apple Silicon Macs.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [WireGuardiOS, WireGuardmacOS]
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: Sources/WireGuardKitGo/go.mod
+          cache-dependency-path: Sources/WireGuardKitGo/go.sum
+
+      - name: Build
+        run: xcodebuild -quiet -target ${{ matrix.target }} -configuration Release CODE_SIGNING_ALLOWED=NO
+
+      - name: Sizes
+        run: find build -name '*.app' -prune -exec du -sh {} + ; find build -name libwg-go.a -exec ls -lh {} +
+
+      - name: The managed tunnel on a real interface
+        if: matrix.target == 'WireGuardmacOS'
+        run: Tests/ManagedTunnel/run.sh build/Release

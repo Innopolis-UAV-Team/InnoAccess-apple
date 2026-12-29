@@ -64,7 +64,7 @@ public class WireGuardAdapter {
     private var state: State = .stopped
 
     /// Tunnel device file descriptor.
-    private var tunnelFileDescriptor: Int32? {
+    var tunnelFileDescriptor: Int32? {
         var ctlInfo = ctl_info()
         withUnsafeMutablePointer(to: &ctlInfo.ctl_name) {
             $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: $0.pointee)) {

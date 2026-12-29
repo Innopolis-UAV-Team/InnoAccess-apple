@@ -151,13 +151,15 @@ extension TunnelConfiguration {
 
         if let interfaceConfiguration = interfaceConfiguration {
             self.init(name: name, interface: interfaceConfiguration, peers: peerConfigurations)
+            managedLines = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix(Self.managedPrefix) }
         } else {
             throw ParseError.noInterface
         }
     }
 
     func asWgQuickConfig() -> String {
-        var output = "[Interface]\n"
+        var output = managedLines.map { $0 + "\n" }.joined()
+        output.append("[Interface]\n")
         output.append("PrivateKey = \(interface.privateKey.base64Key)\n")
         if let listenPort = interface.listenPort {
             output.append("ListenPort = \(listenPort)\n")

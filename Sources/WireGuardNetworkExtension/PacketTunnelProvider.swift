@@ -13,6 +13,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }()
 
+    private var managedTunnel: ManagedTunnel?
 
     private func logAppGroupInfo() {
         let appGroupId = FileManager.appGroupId ?? "nil"
@@ -81,6 +82,18 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
         logTunnelConfigurationSummary(tunnelConfiguration)
 
+        if tunnelConfiguration.isManaged {
+            let managedTunnel = ManagedTunnel(tunnelConfiguration: tunnelConfiguration, adapter: adapter, provider: self)
+            self.managedTunnel = managedTunnel
+            managedTunnel.start { error in
+                if let error = error {
+                    errorNotifier.notify(error)
+                }
+                completionHandler(error)
+            }
+            return
+        }
+
         // Start the tunnel
         adapter.start(tunnelConfiguration: tunnelConfiguration) { adapterError in
             guard let adapterError = adapterError else {
@@ -126,7 +139,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         wg_log(.info, message: "Stopping tunnel, reason=\(reason.rawValue) (\(reason))")
 
-        adapter.stop { error in
+        let stopped: (WireGuardAdapterError?) -> Void = { error in
             ErrorNotifier.removeLastErrorFile()
 
             if let error = error {
@@ -141,6 +154,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             exit(0)
             #endif
         }
+        if let managedTunnel = managedTunnel {
+            self.managedTunnel = nil
+            managedTunnel.stop()
+            stopped(nil)
+        } else {
+            adapter.stop(completionHandler: stopped)
+        }
     }
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
@@ -149,6 +169,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         wg_log(.debug, message: "handleAppMessage: received \(messageData.count) bytes")
         if messageData.count == 1 && messageData[0] == 0 {
             wg_log(.debug, message: "handleAppMessage: runtime configuration requested")
+            if let managedTunnel = managedTunnel {
+                completionHandler(managedTunnel.runtimeConfiguration()?.data(using: .utf8))
+                return
+            }
             adapter.getRuntimeConfiguration { [weak self] settings in
                 var data: Data?
                 if let settings = settings {
