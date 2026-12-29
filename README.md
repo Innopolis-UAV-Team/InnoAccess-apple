@@ -29,8 +29,7 @@ xcodebuild -target WireGuardmacOS -configuration Release CODE_SIGNING_ALLOWED=NO
 To run it on a device, write `DEVELOPMENT_TEAM = <your Team ID>` into `Sources/WireGuardApp/Config/Local.xcconfig` and build in
 Xcode. The iOS Simulator is not supported: it cannot run VPN extensions.
 
-`Tests/ManagedTunnel/run.sh` runs the managed tunnel with the built Go library on a real utun interface of a Mac, without the
-system's part.
+`Tests/ManagedTunnel/run.sh` runs the managed tunnel on a real utun interface of a Mac, without the system's part.
 
 To take another version of the core: `go get` it in `Sources/WireGuardKitGo` (the `replace` line in `go.mod`), then
 `go mod tidy`.
