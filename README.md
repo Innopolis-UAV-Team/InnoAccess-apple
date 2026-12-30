@@ -28,7 +28,8 @@ xcodebuild -target WireGuardmacOS -configuration Release CODE_SIGNING_ALLOWED=NO
 ```
 
 To run it on a device, write `DEVELOPMENT_TEAM = <your Team ID>` into `Sources/WireGuardApp/Config/Local.xcconfig` and build in
-Xcode. The iOS Simulator is not supported: it cannot run VPN extensions.
+Xcode. The iOS Simulator cannot run VPN extensions: it shows the app with
+example tunnels, and `Tests/launch.sh` checks there that the app launches.
 
 `Tests/ManagedTunnel/run.sh` runs the managed tunnel on a real utun interface of a Mac, without the system's part.
 
