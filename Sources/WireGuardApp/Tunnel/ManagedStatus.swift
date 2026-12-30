@@ -74,6 +74,55 @@ struct SpeedTestError: LocalizedError {
     let errorDescription: String?
 }
 
+struct CoordinatorError: LocalizedError {
+    let errorDescription: String?
+}
+
+/// Asks the portal for its key, trusting TLS, and gives on the main queue the lines that make a plain config managed, like
+/// wgpclient.ManageText. The address may lack its https://; the system refuses plain HTTP.
+func requestCoordinatorLines(address: String, completionHandler: @escaping (Result<[String], Error>) -> Void) {
+    var base = address.contains("://") ? address : "https://" + address
+    while base.hasSuffix("/") { base.removeLast() }
+    guard let url = URL(string: base + "/api/v1/client/key"), url.scheme?.lowercased() == "https", url.host?.isEmpty == false else {
+        DispatchQueue.main.async {
+            completionHandler(.failure(CoordinatorError(errorDescription: tr(format: "%@ is not an https address.", address))))
+        }
+        return
+    }
+    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+    URLSession.shared.dataTask(with: request) { data, response, error in
+        let result = Result<[String], Error> {
+            if let error = error { throw error }
+            guard (response as? HTTPURLResponse)?.statusCode == 200, let lines = coordinatorLines(base: base, answer: data ?? Data()) else {
+                throw CoordinatorError(errorDescription: tr(format: "%@ is not a VPN portal.", base))
+            }
+            return lines
+        }
+        DispatchQueue.main.async { completionHandler(result) }
+    }.resume()
+}
+
+/// The lines for the portal's answer; nil if the answer is not a portal's.
+func coordinatorLines(base: String, answer: Data) -> [String]? {
+    struct KeyResponse: Decodable {
+        let key: String
+        let ips: [String]?
+
+        enum CodingKeys: String, CodingKey {
+            case key = "Key"
+            case ips = "Ips"
+        }
+    }
+    guard let response = try? JSONDecoder().decode(KeyResponse.self, from: answer), let key = PublicKey(base64Key: response.key) else { return nil }
+    let ips = response.ips ?? []
+    let isAddress = { (ip: String) in
+        ip.allSatisfy { $0.isHexDigit || $0 == "." || $0 == ":" } && (IPv4Address(ip) != nil || IPv6Address(ip) != nil)
+    }
+    guard ips.allSatisfy(isAddress) else { return nil }
+    let prefix = TunnelConfiguration.managedPrefix + "coordinator"
+    return ["\(prefix) = \(base)"] + ips.map { "\(prefix)-ip = \($0)" } + ["\(prefix)-key = \(key.base64Key)"]
+}
+
 /// Downloads from the node through the tunnel for at most 10 s or 100 MB, like wgpclient.SpeedTest, and returns the bits per
 /// second. The app does it because what the extension sends bypasses its tunnel. Not with URLSession, which refuses plain HTTP.
 func measureDownload(from nodeIp: String, completionHandler: @escaping (Result<Double, Error>) -> Void) {

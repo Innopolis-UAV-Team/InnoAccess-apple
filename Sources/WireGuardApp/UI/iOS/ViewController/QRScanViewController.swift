@@ -107,6 +107,16 @@ class QRScanViewController: UIViewController {
             return
         }
 
+        TunnelImporter.offerManaged([tunnelConfiguration], sourceVC: self, errorPresenterType: ErrorPresenter.self) { [weak self] isGoingOn in
+            if isGoingOn {
+                self?.askName(of: tunnelConfiguration)
+            } else {
+                self?.dismiss(animated: true, completion: nil)
+            }
+        }
+    }
+
+    private func askName(of tunnelConfiguration: TunnelConfiguration) {
         let alert = UIAlertController(title: tr("alertScanQRCodeNamePromptTitle"), message: nil, preferredStyle: .alert)
         alert.addTextField(configurationHandler: nil)
         alert.addAction(UIAlertAction(title: tr("actionCancel"), style: .cancel) { [weak self] _ in

@@ -66,27 +66,62 @@ class TunnelImporter {
             }
         }
         dispatchGroup.notify(queue: .main) {
-            tunnelsManager.addMultiple(tunnelConfigurations: configs.compactMap { $0 }) { numberSuccessful, lastAddError in
-                if !configs.isEmpty && numberSuccessful == configs.count {
+            TunnelImporter.offerManaged(configs.compactMap { $0 }, sourceVC: sourceVC, errorPresenterType: errorPresenterType) { isGoingOn in
+                guard isGoingOn else {
                     completionHandler?()
                     return
                 }
-                let alertText: (title: String, message: String)?
-                if urls.count == 1 {
-                    if urls.first!.pathExtension.lowercased() == "zip" && !configs.isEmpty {
-                        alertText = (title: tr(format: "alertImportedFromZipTitle (%d)", numberSuccessful),
-                                     message: tr(format: "alertImportedFromZipMessage (%1$d of %2$d)", numberSuccessful, configs.count))
-                    } else {
-                        alertText = lastFileImportErrorText ?? lastAddError?.alertText
+                tunnelsManager.addMultiple(tunnelConfigurations: configs.compactMap { $0 }) { numberSuccessful, lastAddError in
+                    if !configs.isEmpty && numberSuccessful == configs.count {
+                        completionHandler?()
+                        return
                     }
-                } else {
-                    alertText = (title: tr(format: "alertImportedFromMultipleFilesTitle (%d)", numberSuccessful),
-                                 message: tr(format: "alertImportedFromMultipleFilesMessage (%1$d of %2$d)", numberSuccessful, configs.count))
+                    let alertText: (title: String, message: String)?
+                    if urls.count == 1 {
+                        if urls.first!.pathExtension.lowercased() == "zip" && !configs.isEmpty {
+                            alertText = (title: tr(format: "alertImportedFromZipTitle (%d)", numberSuccessful),
+                                         message: tr(format: "alertImportedFromZipMessage (%1$d of %2$d)", numberSuccessful, configs.count))
+                        } else {
+                            alertText = lastFileImportErrorText ?? lastAddError?.alertText
+                        }
+                    } else {
+                        alertText = (title: tr(format: "alertImportedFromMultipleFilesTitle (%d)", numberSuccessful),
+                                     message: tr(format: "alertImportedFromMultipleFilesMessage (%1$d of %2$d)", numberSuccessful, configs.count))
+                    }
+                    if let alertText = alertText {
+                        errorPresenterType.showErrorAlert(title: alertText.title, message: alertText.message, from: sourceVC, onPresented: completionHandler)
+                    } else {
+                        completionHandler?()
+                    }
                 }
-                if let alertText = alertText {
-                    errorPresenterType.showErrorAlert(title: alertText.title, message: alertText.message, from: sourceVC, onPresented: completionHandler)
-                } else {
-                    completionHandler?()
+            }
+        }
+    }
+
+    /// Asks for the portal's address if some of the configs do not name it, and makes them managed. An empty address leaves them
+    /// plain. Gives false if the import ends here: cancelled, or the portal did not answer, which was shown.
+    static func offerManaged(_ configs: [TunnelConfiguration], sourceVC: AnyObject?, errorPresenterType: ErrorPresenterProtocol.Type, completionHandler: @escaping (Bool) -> Void) {
+        let plainConfigs = configs.filter { !$0.isManaged }
+        guard !plainConfigs.isEmpty else {
+            completionHandler(true)
+            return
+        }
+        errorPresenterType.askCoordinator(from: sourceVC) { answer in
+            guard let address = answer?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+                completionHandler(false)
+                return
+            }
+            guard !address.isEmpty else {
+                completionHandler(true)
+                return
+            }
+            requestCoordinatorLines(address: address) { result in
+                switch result {
+                case .success(let lines):
+                    plainConfigs.forEach { $0.managedLines = lines + $0.managedLines }
+                    completionHandler(true)
+                case .failure(let error):
+                    errorPresenterType.showErrorAlert(title: tr("alertBadConfigImportTitle"), message: error.localizedDescription, from: sourceVC, onDismissal: { completionHandler(false) })
                 }
             }
         }

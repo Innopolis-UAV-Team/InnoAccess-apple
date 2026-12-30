@@ -20,4 +20,26 @@ class ErrorPresenter: ErrorPresenterProtocol {
             onDismissal?()
         }
     }
+
+    static func askCoordinator(from sourceVC: AnyObject?, completionHandler: @escaping (String?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = tr("VPN portal")
+        alert.informativeText = tr("This config does not name your VPN's portal. Enter the portal's address to get node failover, exits and the other ways to connect. Leave it empty for a plain WireGuard tunnel.")
+        alert.addButton(withTitle: tr("macSheetButtonImport"))
+        alert.addButton(withTitle: tr("actionCancel"))
+        let addressField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        addressField.placeholderString = "https://vpn.example.com"
+        alert.accessoryView = addressField
+        alert.window.initialFirstResponder = addressField
+        let answer = { (response: NSApplication.ModalResponse) in
+            completionHandler(response == .alertFirstButtonReturn ? addressField.stringValue : nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = (sourceVC as? NSViewController)?.view.window {
+            window.makeKeyAndOrderFront(nil)
+            alert.beginSheetModal(for: window, completionHandler: answer)
+        } else {
+            answer(alert.runModal())
+        }
+    }
 }

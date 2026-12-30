@@ -78,6 +78,18 @@ let connected = try JSONDecoder().decode(ManagedStatus.self, from: Data("""
 check(connected.nodeName == "a" && connected.nodeChoices.map { $0.id } == ["any", "a", "b"], "the nodes to choose from")
 check(connected.exitChoices.map { $0.id } == ["default", "p1", "p2", "none"] && connected.exitChoices[0].name == "default (two)", "the exits")
 
+let portalKey = "mdRsUdpitJshfdCfrMqqtIk16KE+Qx6WPUCEOPdHwVM="
+let portalLines = coordinatorLines(base: "https://vpn.example.com", answer: Data(#"{"Key": "\#(portalKey)", "Ips": ["192.0.2.1", "2001:db8::1"]}"#.utf8))
+check(portalLines == ["# wgp-coordinator = https://vpn.example.com", "# wgp-coordinator-ip = 192.0.2.1", "# wgp-coordinator-ip = 2001:db8::1",
+                      "# wgp-coordinator-key = \(portalKey)"], "the portal's lines: \(portalLines ?? [])")
+let imported = try TunnelConfiguration(fromWgQuickConfig: "[Interface]\nPrivateKey = \(portalKey)\nAddress = 10.99.0.2/32\n", called: "plain")
+check(!imported.isManaged, "a plain config")
+imported.managedLines = (portalLines ?? []) + imported.managedLines
+check(try TunnelConfiguration(fromWgQuickConfig: imported.asWgQuickConfig(), called: "plain").isManaged, "a plain config becomes managed")
+for answer in ["", "<html>", #"{"Key": "short", "Ips": null}"#, #"{"Key": "\#(portalKey)", "Ips": ["192.0.2.1\n# wgp-stats = on"]}"#] {
+    check(coordinatorLines(base: "https://vpn.example.com", answer: Data(answer.utf8)) == nil, "no portal: \(answer)")
+}
+
 /// The speed test's result with a node that gives this answer.
 var nodeAnswer = Data()
 let node = try NWListener(using: .tcp, on: 51999)

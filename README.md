@@ -13,7 +13,8 @@ iOS 15 or later, macOS 13 or later.
 - `Sources/WireGuardKitGo/api-managed.go`: the managed tunnel on the Go side; `ManagedTunnel.swift` in the network extension
   is its counterpart. The tunnel itself is in wg-portal, `pkg/wgpclient/apple`.
 - `TunnelConfiguration` keeps the `# wgp-` lines of a portal config. A config without them is a plain WireGuard or AmneziaWG
-  tunnel, as upstream.
+  tunnel, as upstream. Importing such a config asks for the portal's address and makes it managed; an empty address leaves it
+  plain. The app itself asks the portal for its key, over HTTPS only.
 - No Xray library: no Swift code used it.
 - Name, icons and bundle ids.
 
@@ -33,6 +34,12 @@ Xcode. The iOS Simulator is not supported: it cannot run VPN extensions.
 
 To take another version of the core: `go get` it in `Sources/WireGuardKitGo` (the `replace` line in `go.mod`), then
 `go mod tidy`.
+
+## Releases
+
+A tag `vX.Y.Z`, the `VERSION_NAME` of `Sources/WireGuardApp/Config/Version.xcconfig`, builds both apps and attaches them to a
+GitHub pre-release. They are **unsigned**, so no iPhone or Mac runs them as they are: whoever has an Apple developer account
+signs them, or builds the tag in Xcode with their Team ID.
 
 ## License
 

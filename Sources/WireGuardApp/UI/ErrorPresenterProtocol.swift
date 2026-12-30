@@ -3,6 +3,9 @@
 
 protocol ErrorPresenterProtocol {
     static func showErrorAlert(title: String, message: String, from sourceVC: AnyObject?, onPresented: (() -> Void)?, onDismissal: (() -> Void)?)
+
+    /// Asks for the address of the VPN's portal. Empty: a plain tunnel; nil: cancelled.
+    static func askCoordinator(from sourceVC: AnyObject?, completionHandler: @escaping (String?) -> Void)
 }
 
 extension ErrorPresenterProtocol {
