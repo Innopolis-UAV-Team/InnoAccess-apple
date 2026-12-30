@@ -13,7 +13,7 @@ pid=$(xcrun simctl launch "$phone" "$id" | sed 's/.*: //')
 sleep 10
 xcrun simctl io "$phone" screenshot launch.png
 if ! kill -0 "$pid"; then # the Simulator's apps are processes of the Mac
-	xcrun simctl spawn "$phone" log show --last 1m --style compact --predicate 'process == "InnoAccess"' | tail -40
+	xcrun simctl spawn "$phone" log show --last 10m --style compact --predicate 'process == "InnoAccess"' | tail -40
 	echo "The app did not stay up." >&2
 	exit 1
 fi
