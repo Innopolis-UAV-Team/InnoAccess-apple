@@ -32,8 +32,8 @@ struct ManagedStatus: Decodable, Equatable {
     }
 
     let jumper: String // the node in use, with its address
-    let node: String // its id; empty before the coordinator's first answer, like its address
-    let nodeIp: String // inside the tunnel
+    let node: String // its id; empty if neither the config nor the coordinator named it
+    let nodeIp: String // inside the tunnel; empty before the coordinator's first answer
     let transport: String
     let nodes: [Node]?
     let exits: [Exit]?
@@ -62,7 +62,7 @@ struct ManagedStatus: Decodable, Equatable {
     }
 
     var exitChoices: [ManagedChoice] {
-        guard nodes != nil else { return [] } // the coordinator has not answered yet
+        guard nodes != nil else { return [] } // nothing is known yet
         let exits = self.exits ?? []
         let defaultName = exits.first { $0.isDefault }.map { tr(format: "default (%@)", $0.name) } ?? tr("default")
         return [ManagedChoice(name: defaultName, id: "default")] + exits.map { ManagedChoice(name: $0.name, id: $0.id) }

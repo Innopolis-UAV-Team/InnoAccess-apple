@@ -146,7 +146,8 @@ for round in 1...2 { // the system may start a tunnel again in the same process
     }
     print("status: \(statusAnswer ?? "none")")
     let status = try JSONDecoder().decode(ManagedStatus.self, from: Data((statusAnswer ?? "").utf8))
-    check(!status.nodeName.isEmpty && status.transport == "plain" && status.nodeChoices.isEmpty, "the status, without the coordinator")
+    check(status.nodeName == "node-a" && status.nodeIp.isEmpty && status.transport == "plain", "the status, without the coordinator")
+    check(status.nodeChoices.map { $0.id } == ["any", "node-a"], "the nodes of the config")
     let refusal = tunnel.answer(.chooseNode, "node-a")
     check(refusal != nil && refusal != ManagedMessage.done, "a choice needs the coordinator: \(refusal ?? "")")
     check(tunnel.answer(.reportSpeed, #"{"Jumper": "node-a", "Transport": "plain", "Bps": 1.5}"#) == ManagedMessage.done, "a report, not shared")
