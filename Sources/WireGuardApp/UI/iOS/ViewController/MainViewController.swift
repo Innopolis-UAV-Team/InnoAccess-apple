@@ -22,10 +22,6 @@ class MainViewController: UISplitViewController {
         super.init(nibName: nil, bundle: nil)
 
         viewControllers = [ masterNC, detailNC ]
-
-        restorationIdentifier = "MainVC"
-        masterNC.restorationIdentifier = "MasterNC"
-        detailNC.restorationIdentifier = "DetailNC"
     }
 
     required init?(coder aDecoder: NSCoder) {
