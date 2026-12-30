@@ -71,11 +71,11 @@ check(shared.managedValue("stats") == "on" && shared.managedValue("strategy") ==
 check(shared != parsed && parsed.managedValue("stats") == nil && shared.managedValue("jumper") == "node-a 127.0.0.1:9", "the rest stays")
 
 let connected = try JSONDecoder().decode(ManagedStatus.self, from: Data("""
-    {"NodeId": "a", "JumperIp": "10.99.0.1", "Transport": "awg", "Jumpers": [{"NodeId": "a", "Port": 1}, {"NodeId": "b"}],
+    {"Jumper": "a (192.0.2.1:51820)", "NodeId": "a", "JumperIp": "10.99.0.1", "Transport": "awg", "Jumpers": [{"NodeId": "a", "Port": 1}, {"NodeId": "b"}],
      "Exits": [{"PeerId": "p1", "Name": "one", "IsDefault": false}, {"PeerId": "p2", "Name": "two", "IsDefault": true}],
      "PreferredJumper": "b", "AssignedExit": ""}
     """.utf8))
-check(connected.nodeChoices.map { $0.id } == ["any", "a", "b"], "the nodes to choose from")
+check(connected.nodeName == "a" && connected.nodeChoices.map { $0.id } == ["any", "a", "b"], "the nodes to choose from")
 check(connected.exitChoices.map { $0.id } == ["default", "p1", "p2", "none"] && connected.exitChoices[0].name == "default (two)", "the exits")
 
 /// The speed test's result with a node that gives this answer.
@@ -139,8 +139,14 @@ for round in 1...2 { // the system may start a tunnel again in the same process
     }
     check(runtime?.contains("endpoint=127.0.0.1:9") == true, "WireGuard runs")
 
-    let status = tunnel.answer(.status).flatMap { try? JSONDecoder().decode(ManagedStatus.self, from: Data($0.utf8)) }
-    check(status?.transport == "plain" && status?.nodeChoices.isEmpty == true, "the status, without the coordinator")
+    var statusAnswer = tunnel.answer(.status)
+    for _ in 0..<150 where statusAnswer == nil { // after the first health check
+        usleep(100_000)
+        statusAnswer = tunnel.answer(.status)
+    }
+    print("status: \(statusAnswer ?? "none")")
+    let status = try JSONDecoder().decode(ManagedStatus.self, from: Data((statusAnswer ?? "").utf8))
+    check(!status.nodeName.isEmpty && status.transport == "plain" && status.nodeChoices.isEmpty, "the status, without the coordinator")
     let refusal = tunnel.answer(.chooseNode, "node-a")
     check(refusal != nil && refusal != ManagedMessage.done, "a choice needs the coordinator: \(refusal ?? "")")
     check(tunnel.answer(.reportSpeed, #"{"Jumper": "node-a", "Transport": "plain", "Bps": 1.5}"#) == ManagedMessage.done, "a report, not shared")

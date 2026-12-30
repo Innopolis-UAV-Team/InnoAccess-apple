@@ -31,7 +31,8 @@ struct ManagedStatus: Decodable, Equatable {
         }
     }
 
-    let node: String // the one in use; empty before the coordinator's first answer, like its address
+    let jumper: String // the node in use, with its address
+    let node: String // its id; empty before the coordinator's first answer, like its address
     let nodeIp: String // inside the tunnel
     let transport: String
     let nodes: [Node]?
@@ -40,6 +41,7 @@ struct ManagedStatus: Decodable, Equatable {
     let assignedExit: String
 
     enum CodingKeys: String, CodingKey {
+        case jumper = "Jumper"
         case node = "NodeId"
         case nodeIp = "JumperIp"
         case transport = "Transport"
@@ -47,6 +49,11 @@ struct ManagedStatus: Decodable, Equatable {
         case exits = "Exits"
         case preferredNode = "PreferredJumper"
         case assignedExit = "AssignedExit"
+    }
+
+    /// The node in use without its address; empty before the tunnel has one.
+    var nodeName: String {
+        return jumper.components(separatedBy: " (")[0]
     }
 
     var nodeChoices: [ManagedChoice] {

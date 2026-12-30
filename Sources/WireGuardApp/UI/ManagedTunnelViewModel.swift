@@ -54,8 +54,8 @@ class ManagedTunnelViewModel {
 
     var nodeDescription: String {
         guard isActive else { return tr("not connected") }
-        guard let status = status, !status.node.isEmpty else { return tr("connecting…") }
-        return tr(format: "%1$@ over %2$@", status.node, Self.transportName(status.transport))
+        guard let status = status, !status.nodeName.isEmpty else { return tr("connecting…") }
+        return tr(format: "%1$@ over %2$@", status.nodeName, Self.transportName(status.transport))
     }
 
     var speedTestTitle: String {
