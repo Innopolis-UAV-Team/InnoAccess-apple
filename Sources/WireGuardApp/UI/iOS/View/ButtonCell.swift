@@ -51,5 +51,6 @@ class ButtonCell: UITableViewCell {
         buttonText = ""
         onTapped = nil
         hasDestructiveAction = false
+        button.isEnabled = true
     }
 }

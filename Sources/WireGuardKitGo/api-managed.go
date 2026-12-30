@@ -11,9 +11,11 @@ import "C"
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"sync/atomic"
 
+	"github.com/h44z/wg-portal/pkg/clientapi"
 	"github.com/h44z/wg-portal/pkg/wgpclient/apple"
 )
 
@@ -90,6 +92,55 @@ func wgManagedNetworkChanged(online int32) {
 	if s := managed.Load(); s != nil {
 		s.NetworkChanged(online != 0)
 	}
+}
+
+// wgManagedStatus is wgpclient.Live as JSON; NULL before the first round.
+//
+//export wgManagedStatus
+func wgManagedStatus() *C.char {
+	s := managed.Load()
+	if s == nil || s.Live() == nil {
+		return nil
+	}
+	raw, err := json.Marshal(s.Live())
+	if err != nil {
+		return nil
+	}
+	return C.CString(string(raw))
+}
+
+var errStopped = errors.New("the tunnel is not running")
+
+// wgManagedChoose is apple.Session.Choose. It returns an error message, or NULL.
+//
+//export wgManagedChoose
+func wgManagedChoose(what, choice *C.char) *C.char {
+	err := errStopped
+	if s := managed.Load(); s != nil {
+		err = s.Choose(C.GoString(what), C.GoString(choice))
+	}
+	return message(err)
+}
+
+// wgManagedReportSpeed is apple.Session.ReportSpeed for clientapi.SpeedStats as JSON. It returns an error message, or NULL.
+//
+//export wgManagedReportSpeed
+func wgManagedReportSpeed(result *C.char) *C.char {
+	var speed clientapi.SpeedStats
+	err := json.Unmarshal([]byte(C.GoString(result)), &speed)
+	if s := managed.Load(); s == nil {
+		err = errStopped
+	} else if err == nil {
+		err = s.ReportSpeed(speed)
+	}
+	return message(err)
+}
+
+func message(err error) *C.char {
+	if err == nil {
+		return nil
+	}
+	return C.CString(err.Error())
 }
 
 // wgManagedGetConfig is wgGetConfig for the managed tunnel; NULL before there is an interface.

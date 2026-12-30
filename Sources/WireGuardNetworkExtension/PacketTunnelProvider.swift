@@ -169,12 +169,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         guard let completionHandler = completionHandler else { return }
 
         wg_log(.debug, message: "handleAppMessage: received \(messageData.count) bytes")
-        if messageData.count == 1 && messageData[0] == 0 {
-            wg_log(.debug, message: "handleAppMessage: runtime configuration requested")
-            if let managedTunnel = managedTunnel {
-                completionHandler(managedTunnel.runtimeConfiguration()?.data(using: .utf8))
-                return
+        if let managedTunnel = managedTunnel, let message = messageData.first.flatMap(ManagedMessage.init) {
+            DispatchQueue.global().async {
+                let answer = managedTunnel.answer(message, String(decoding: messageData.dropFirst(), as: UTF8.self))
+                completionHandler(answer?.data(using: .utf8))
             }
+        } else if messageData.count == 1 && messageData[0] == 0 {
+            wg_log(.debug, message: "handleAppMessage: runtime configuration requested")
             adapter.getRuntimeConfiguration { [weak self] settings in
                 var data: Data?
                 if let settings = settings {

@@ -80,10 +80,21 @@ final class ManagedTunnel {
         finished.wait() // up to 5 s, for settings that are being applied
     }
 
-    func runtimeConfiguration() -> String? {
-        guard let settings = wgManagedGetConfig() else { return nil }
-        defer { free(settings) }
-        return String(cString: settings)
+    /// Answers a message of the app. A choice waits for the coordinator, up to 30 s.
+    func answer(_ message: ManagedMessage, _ text: String = "") -> String? {
+        switch message {
+        case .runtimeConfiguration: return string(wgManagedGetConfig())
+        case .status: return string(wgManagedStatus())
+        case .chooseNode: return string(wgManagedChoose("node", text)) ?? ManagedMessage.done
+        case .chooseExit: return string(wgManagedChoose("exit", text)) ?? ManagedMessage.done
+        case .reportSpeed: return string(wgManagedReportSpeed(text)) ?? ManagedMessage.done
+        }
+    }
+
+    private func string(_ fromGo: UnsafeMutablePointer<CChar>?) -> String? {
+        guard let fromGo = fromGo else { return nil }
+        defer { free(fromGo) }
+        return String(cString: fromGo)
     }
 
     private func apply(_ json: Data) -> Error? {

@@ -129,6 +129,50 @@ class KeyValueRow: EditableKeyValueRow {
     }
 }
 
+class PopUpRow: KeyValueRow {
+    let popUpButton = NSPopUpButton()
+    var onPicked: ((Int) -> Void)?
+
+    override var intrinsicContentSize: NSSize {
+        return NSSize(width: NSView.noIntrinsicMetric, height: popUpButton.intrinsicContentSize.height)
+    }
+
+    override init() {
+        super.init()
+        valueLabel.isHidden = true
+        popUpButton.target = self
+        popUpButton.action = #selector(picked)
+        addSubview(popUpButton)
+        popUpButton.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            popUpButton.centerYAnchor.constraint(equalTo: self.centerYAnchor),
+            popUpButton.leadingAnchor.constraint(equalTo: keyLabel.trailingAnchor, constant: 5),
+            popUpButton.trailingAnchor.constraint(lessThanOrEqualTo: self.trailingAnchor)
+        ])
+    }
+
+    required init?(coder decoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func setItems(_ titles: [String], selected: Int) {
+        popUpButton.removeAllItems()
+        for title in titles { // addItems(withTitles:) drops a title that is there already
+            popUpButton.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+        }
+        popUpButton.selectItem(at: selected)
+    }
+
+    @objc private func picked() {
+        onPicked?(popUpButton.indexOfSelectedItem)
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        onPicked = nil
+    }
+}
+
 class KeyValueImageRow: EditableKeyValueRow {
     init() {
         super.init(hasValueImage: true)

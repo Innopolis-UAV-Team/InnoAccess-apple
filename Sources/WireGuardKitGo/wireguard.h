@@ -26,5 +26,8 @@ extern char *wgManagedNext(void);
 extern void wgManagedGive(int32_t tun_fd);
 extern void wgManagedNetworkChanged(int32_t online);
 extern char *wgManagedGetConfig(void);
+extern char *wgManagedStatus(void);
+extern char *wgManagedChoose(const char *what, const char *choice);
+extern char *wgManagedReportSpeed(const char *result);
 
 #endif

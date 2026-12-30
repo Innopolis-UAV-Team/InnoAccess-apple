@@ -29,4 +29,4 @@ require (
 	golang.zx2c4.com/wireguard/wgctrl v0.0.0-20241231184526-a9ab2273dd10 // indirect
 )
 
-replace github.com/h44z/wg-portal => github.com/Innopolis-UAV-Team/ha-wg-portal v1.0.19-0.20261229190338-550a7f505901
+replace github.com/h44z/wg-portal => github.com/Innopolis-UAV-Team/ha-wg-portal v1.0.19-0.20261230070545-fa2815a29327

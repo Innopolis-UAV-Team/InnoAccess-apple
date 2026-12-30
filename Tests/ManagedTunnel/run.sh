@@ -11,6 +11,8 @@ swiftc -g -swift-version 5 -target "$(uname -m)-apple-macos13.0" -o "$out/test" 
 	-I Sources/Shared/Logging -I Sources/WireGuardKitC -I Sources/WireGuardKitGo \
 	Tests/ManagedTunnel/main.swift Sources/WireGuardNetworkExtension/ManagedTunnel.swift Sources/WireGuardKit/*.swift \
 	Sources/Shared/Model/TunnelConfiguration+WgQuickConfig.swift Sources/Shared/Model/String+ArrayConversion.swift \
+	Sources/Shared/Model/ManagedMessage.swift Sources/WireGuardApp/Tunnel/ManagedStatus.swift \
+	Sources/WireGuardApp/LocalizationHelper.swift \
 	"$out/key.o" "$out/x25519.o" -L "$out" -lwg-go -lresolv -framework NetworkExtension
 sudo "$out/test" && exit
 code=$?

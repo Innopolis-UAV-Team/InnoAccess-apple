@@ -17,6 +17,22 @@ public final class TunnelConfiguration {
         return managedLines.contains { $0.hasPrefix(Self.managedPrefix + "coordinator ") }
     }
 
+    /// The value of a line such as "# wgp-stats = on".
+    public func managedValue(_ key: String) -> String? {
+        return managedLines.last { Self.managedKey($0) == key }?.split(separator: "=", maxSplits: 1).last?.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// A copy with another value for a line.
+    public func withManagedValue(_ key: String, _ value: String) -> TunnelConfiguration {
+        let copy = TunnelConfiguration(name: name, interface: interface, peers: peers)
+        copy.managedLines = managedLines.filter { Self.managedKey($0) != key } + ["\(Self.managedPrefix)\(key) = \(value)"]
+        return copy
+    }
+
+    private static func managedKey(_ line: String) -> String {
+        return line.dropFirst(managedPrefix.count).prefix { $0 != "=" }.trimmingCharacters(in: .whitespaces)
+    }
+
     public init(name: String?, interface: InterfaceConfiguration, peers: [PeerConfiguration]) {
         self.interface = interface
         self.peers = peers

@@ -868,6 +868,25 @@ class TunnelContainer: NSObject {
         }
     }
 
+    /// Asks the extension of a managed tunnel. The completion handler runs on the main queue; nil = no answer.
+    func sendManagedMessage(_ message: ManagedMessage, _ text: String = "", completionHandler: @escaping (String?) -> Void) {
+        let answer: (Data?) -> Void = { data in
+            DispatchQueue.main.async {
+                completionHandler(data.flatMap { String(data: $0, encoding: .utf8) })
+            }
+        }
+        guard status == .active, let session = tunnelProvider.connection as? NETunnelProviderSession else {
+            answer(nil)
+            return
+        }
+        do {
+            try session.sendProviderMessage(Data([message.rawValue]) + Data(text.utf8), responseHandler: answer)
+        } catch {
+            wg_log(.error, message: "The extension takes no message: \(error)")
+            answer(nil)
+        }
+    }
+
     func refreshStatus() {
         if (status == .restarting)
             || (status == .waiting && tunnelProvider.connection.status == .disconnected)
@@ -1062,6 +1081,11 @@ extension NETunnelProviderManager {
             }
 
             handshakeCompletion = completion
+            if tunnelConfiguration?.isManaged == true {
+                // it looks for another node or transport itself, which takes longer than the deadline here
+                finishHandshakeWaiting(result: .success(connectedAt))
+                return
+            }
             handshakeState = .waiting
             handshakeCutoffDate = connectedAt.addingTimeInterval(-HandshakeConstants.acceptanceSkew)
             wg_log(

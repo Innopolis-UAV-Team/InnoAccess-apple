@@ -7,11 +7,20 @@ class TunnelDetailTableViewController: UITableViewController {
 
     private enum Section {
         case status
+        case managed
         case interface
         case peer(index: Int, peer: TunnelViewModel.PeerData)
         case onDemand
         case delete
     }
+
+    private enum ManagedRow {
+        case node
+        case setting(ManagedTunnelViewModel.Setting)
+        case speedTest
+    }
+
+    private static let managedRows: [ManagedRow] = [.node] + ManagedTunnelViewModel.Setting.allCases.map { .setting($0) } + [.speedTest]
 
     static let interfaceFields: [TunnelViewModel.InterfaceField] = [
         .name, .publicKey, .addresses,
@@ -38,6 +47,8 @@ class TunnelDetailTableViewController: UITableViewController {
     let tunnel: TunnelContainer
     var tunnelViewModel: TunnelViewModel
     var onDemandViewModel: ActivateOnDemandViewModel
+    private let managedViewModel: ManagedTunnelViewModel
+    private var isManaged: Bool
 
     private var sections = [Section]()
     private var interfaceFieldIsVisible = [Bool]()
@@ -52,6 +63,8 @@ class TunnelDetailTableViewController: UITableViewController {
         self.tunnel = tunnel
         tunnelViewModel = TunnelViewModel(tunnelConfiguration: tunnel.tunnelConfiguration)
         onDemandViewModel = ActivateOnDemandViewModel(tunnel: tunnel)
+        managedViewModel = ManagedTunnelViewModel(tunnelsManager: tunnelsManager, tunnel: tunnel)
+        isManaged = tunnel.tunnelConfiguration?.isManaged == true
         super.init(style: .grouped)
         loadSections()
         loadVisibleFields()
@@ -93,6 +106,9 @@ class TunnelDetailTableViewController: UITableViewController {
     private func loadSections() {
         sections.removeAll()
         sections.append(.status)
+        if isManaged {
+            sections.append(.managed)
+        }
         sections.append(.interface)
         for (index, peer) in tunnelViewModel.peersData.enumerated() {
             sections.append(.peer(index: index, peer: peer))
@@ -244,6 +260,51 @@ class TunnelDetailTableViewController: UITableViewController {
             guard let self = self else { return }
             self.applyTunnelConfiguration(tunnelConfiguration: tunnelConfiguration)
         }
+        if isManaged {
+            managedViewModel.refresh { [weak self] in self?.reloadManagedSection() }
+        }
+    }
+
+    private func reloadManagedSection() {
+        guard let section = sections.firstIndex(where: { if case .managed = $0 { return true } else { return false } }) else { return }
+        tableView.reloadSections(IndexSet(integer: section), with: .none)
+    }
+
+    private func pickManagedChoice(for setting: ManagedTunnelViewModel.Setting, from cell: UITableViewCell?) {
+        let (choices, selected) = managedViewModel.choices(for: setting)
+        guard !choices.isEmpty else { return }
+        let alert = UIAlertController(title: setting.title, message: nil, preferredStyle: .actionSheet)
+        for (index, choice) in choices.enumerated() {
+            alert.addAction(UIAlertAction(title: (index == selected ? "✓ " : "") + choice.name, style: .default) { [weak self] _ in
+                if setting == .stats && choice.id == "on" && index != selected {
+                    self?.askToShareStats { self?.choose(choice, for: setting) }
+                } else {
+                    self?.choose(choice, for: setting)
+                }
+            })
+        }
+        alert.addAction(UIAlertAction(title: tr("actionCancel"), style: .cancel))
+        let source: UIView = cell ?? tableView
+        alert.popoverPresentationController?.sourceView = source
+        alert.popoverPresentationController?.sourceRect = source.bounds
+        present(alert, animated: true)
+    }
+
+    private func askToShareStats(onAgreed: @escaping () -> Void) {
+        let alert = UIAlertController(title: tr("Share connection quality statistics?"), message: ManagedTunnelViewModel.statsDisclaimer, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: tr("actionCancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: tr("Share"), style: .default) { _ in onAgreed() })
+        present(alert, animated: true)
+    }
+
+    private func choose(_ choice: ManagedChoice, for setting: ManagedTunnelViewModel.Setting) {
+        managedViewModel.choose(choice, for: setting) { [weak self] error in
+            guard let self = self else { return }
+            self.reloadManagedSection()
+            if let error = error {
+                ErrorPresenter.showErrorAlert(title: setting.title, message: error, from: self)
+            }
+        }
     }
 
     private func updateActivateOnDemandFields() {
@@ -266,6 +327,7 @@ extension TunnelDetailTableViewController: TunnelEditTableViewControllerDelegate
     func tunnelSaved(tunnel: TunnelContainer) {
         tunnelViewModel = TunnelViewModel(tunnelConfiguration: tunnel.tunnelConfiguration)
         onDemandViewModel = ActivateOnDemandViewModel(tunnel: tunnel)
+        isManaged = tunnel.tunnelConfiguration?.isManaged == true
         loadSections()
         loadVisibleFields()
         title = tunnel.name
@@ -286,6 +348,8 @@ extension TunnelDetailTableViewController {
         switch sections[section] {
         case .status:
             return 1
+        case .managed:
+            return TunnelDetailTableViewController.managedRows.count
         case .interface:
             return interfaceFieldIsVisible.filter { $0 }.count
         case .peer(let peerIndex, _):
@@ -301,6 +365,8 @@ extension TunnelDetailTableViewController {
         switch sections[section] {
         case .status:
             return tr("tunnelSectionTitleStatus")
+        case .managed:
+            return tr("Connection")
         case .interface:
             return tr("tunnelSectionTitleInterface")
         case .peer:
@@ -316,6 +382,8 @@ extension TunnelDetailTableViewController {
         switch sections[indexPath.section] {
         case .status:
             return statusCell(for: tableView, at: indexPath)
+        case .managed:
+            return managedCell(for: tableView, at: indexPath)
         case .interface:
             return interfaceCell(for: tableView, at: indexPath)
         case .peer(let index, let peer):
@@ -417,6 +485,35 @@ extension TunnelDetailTableViewController {
         return cell
     }
 
+    private func managedCell(for tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
+        switch TunnelDetailTableViewController.managedRows[indexPath.row] {
+        case .node:
+            let cell: KeyValueCell = tableView.dequeueReusableCell(for: indexPath)
+            cell.key = tr("Node")
+            cell.value = managedViewModel.nodeDescription
+            return cell
+        case .setting(let setting):
+            let cell: ChevronCell = tableView.dequeueReusableCell(for: indexPath)
+            let (choices, selected) = managedViewModel.choices(for: setting)
+            cell.message = setting.title
+            cell.detailMessage = choices.isEmpty ? tr("connect to choose") : choices[selected].name
+            return cell
+        case .speedTest:
+            let cell: ButtonCell = tableView.dequeueReusableCell(for: indexPath)
+            cell.buttonText = managedViewModel.speedTestTitle
+            cell.button.isEnabled = managedViewModel.canTestSpeed
+            cell.onTapped = { [weak self] in
+                self?.managedViewModel.testSpeed { title, message in
+                    guard let self = self else { return }
+                    self.reloadManagedSection()
+                    ErrorPresenter.showErrorAlert(title: title, message: message, from: self)
+                }
+                self?.reloadManagedSection()
+            }
+            return cell
+        }
+    }
+
     private func interfaceCell(for tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         let visibleInterfaceFields = TunnelDetailTableViewController.interfaceFields.enumerated().filter { interfaceFieldIsVisible[$0.offset] }.map { $0.element }
         let field = visibleInterfaceFields[indexPath.row]
@@ -495,6 +592,9 @@ extension TunnelDetailTableViewController {
             case .ssid = TunnelDetailTableViewController.onDemandFields[indexPath.row] {
             return indexPath
         }
+        if case .managed = sections[indexPath.section], case .setting = TunnelDetailTableViewController.managedRows[indexPath.row] {
+            return indexPath
+        }
         return nil
     }
 
@@ -503,6 +603,9 @@ extension TunnelDetailTableViewController {
             case .ssid = TunnelDetailTableViewController.onDemandFields[indexPath.row] {
             let ssidDetailVC = SSIDOptionDetailTableViewController(title: onDemandViewModel.ssidOption.localizedUIString, ssids: onDemandViewModel.selectedSSIDs)
             navigationController?.pushViewController(ssidDetailVC, animated: true)
+        }
+        if case .managed = sections[indexPath.section], case .setting(let setting) = TunnelDetailTableViewController.managedRows[indexPath.row] {
+            pickManagedChoice(for: setting, from: tableView.cellForRow(at: indexPath))
         }
         tableView.deselectRow(at: indexPath, animated: true)
     }

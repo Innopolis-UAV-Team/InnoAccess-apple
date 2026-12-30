@@ -8,14 +8,27 @@ class TunnelDetailTableViewController: NSViewController {
     private enum TableViewModelRow {
         case interfaceFieldRow(TunnelViewModel.InterfaceField)
         case peerFieldRow(peer: TunnelViewModel.PeerData, field: TunnelViewModel.PeerField)
+        case managedNodeRow
+        case managedSettingRow(ManagedTunnelViewModel.Setting)
+        case managedSpeedTestRow
         case onDemandRow
         case onDemandSSIDRow
         case spacerRow
+
+        var isManaged: Bool {
+            switch self {
+            case .managedNodeRow, .managedSettingRow, .managedSpeedTestRow: return true
+            default: return false
+            }
+        }
 
         func localizedSectionKeyString() -> String {
             switch self {
             case .interfaceFieldRow: return tr("tunnelSectionTitleInterface")
             case .peerFieldRow: return tr("tunnelSectionTitlePeer")
+            case .managedNodeRow: return tr("Node")
+            case .managedSettingRow(let setting): return setting.title
+            case .managedSpeedTestRow: return ""
             case .onDemandRow: return tr("macFieldOnDemand")
             case .onDemandSSIDRow: return ""
             case .spacerRow: return ""
@@ -26,6 +39,8 @@ class TunnelDetailTableViewController: NSViewController {
             switch self {
             case .interfaceFieldRow(let field): return field == .name
             case .peerFieldRow(_, let field): return field == .publicKey
+            case .managedNodeRow: return true
+            case .managedSettingRow, .managedSpeedTestRow: return false
             case .onDemandRow: return true
             case .onDemandSSIDRow: return false
             case .spacerRow: return false
@@ -91,6 +106,7 @@ class TunnelDetailTableViewController: NSViewController {
     }
 
     var onDemandViewModel: ActivateOnDemandViewModel
+    private let managedViewModel: ManagedTunnelViewModel
 
     private var tableViewModelRowsBySection = [[(isVisible: Bool, modelRow: TableViewModelRow)]]()
     private var tableViewModelRows = [TableViewModelRow]()
@@ -104,6 +120,7 @@ class TunnelDetailTableViewController: NSViewController {
         self.tunnel = tunnel
         tunnelViewModel = TunnelViewModel(tunnelConfiguration: tunnel.tunnelConfiguration)
         onDemandViewModel = ActivateOnDemandViewModel(tunnel: tunnel)
+        managedViewModel = ManagedTunnelViewModel(tunnelsManager: tunnelsManager, tunnel: tunnel)
         super.init(nibName: nil, bundle: nil)
         updateTableViewModelRowsBySection()
         updateTableViewModelRows()
@@ -186,6 +203,10 @@ class TunnelDetailTableViewController: NSViewController {
             interfaceSection.append((isVisible: isStatus || !isEmpty, modelRow: .interfaceFieldRow(field)))
         }
         interfaceSection.append((isVisible: true, modelRow: .spacerRow))
+        if tunnel.tunnelConfiguration?.isManaged == true { // in this section: the code below counts on the peers' section numbers
+            let managedRows = [.managedNodeRow] + ManagedTunnelViewModel.Setting.allCases.map { TableViewModelRow.managedSettingRow($0) } + [.managedSpeedTestRow, .spacerRow]
+            interfaceSection += managedRows.map { (isVisible: true, modelRow: $0) }
+        }
         modelRowsBySection.append(interfaceSection)
 
         for peerData in tunnelViewModel.peersData {
@@ -353,6 +374,74 @@ class TunnelDetailTableViewController: NSViewController {
             guard let tunnelConfiguration = tunnelConfiguration else { return }
             self?.applyTunnelConfiguration(tunnelConfiguration: tunnelConfiguration)
         }
+        // not under an open menu
+        if tableViewModelRows.contains(where: { $0.isManaged }) && RunLoop.main.currentMode != .eventTracking {
+            managedViewModel.refresh { [weak self] in self?.reloadManagedRows() }
+        }
+    }
+
+    private func reloadManagedRows() {
+        let rows = IndexSet(tableViewModelRows.indices.filter { tableViewModelRows[$0].isManaged })
+        tableView.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integer: 0))
+    }
+
+    private func choose(_ choice: ManagedChoice, for setting: ManagedTunnelViewModel.Setting) {
+        managedViewModel.choose(choice, for: setting) { [weak self] error in
+            guard let self = self, let error = error else { return } // the menu shows the choice already
+            self.reloadManagedRows()
+            ErrorPresenter.showErrorAlert(title: setting.title, message: error, from: self)
+        }
+    }
+
+    private func askToShareStats(completionHandler: @escaping (Bool) -> Void) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = tr("Share connection quality statistics?")
+        alert.informativeText = ManagedTunnelViewModel.statsDisclaimer
+        alert.addButton(withTitle: tr("actionCancel")) // the first one is the default
+        alert.addButton(withTitle: tr("Share"))
+        alert.beginSheetModal(for: window) { completionHandler($0 == .alertSecondButtonReturn) }
+    }
+
+    private func managedSettingCell(_ setting: ManagedTunnelViewModel.Setting) -> NSView {
+        let cell: PopUpRow = tableView.dequeueReusableCell()
+        let (choices, selected) = managedViewModel.choices(for: setting)
+        cell.key = tr(format: "macFieldKey (%@)", setting.title)
+        cell.setItems(choices.isEmpty ? [tr("connect to choose")] : choices.map { $0.name }, selected: selected)
+        cell.popUpButton.isEnabled = !choices.isEmpty
+        cell.onPicked = { [weak self] index in
+            guard let self = self, choices.indices.contains(index) else { return }
+            let choice = choices[index]
+            guard setting == .stats && choice.id == "on" else {
+                self.choose(choice, for: setting)
+                return
+            }
+            self.askToShareStats { [weak self] agreed in
+                if agreed {
+                    self?.choose(choice, for: setting)
+                } else {
+                    self?.reloadManagedRows()
+                }
+            }
+        }
+        return cell
+    }
+
+    private func managedSpeedTestCell() -> NSView {
+        let cell: ButtonRow = tableView.dequeueReusableCell()
+        cell.buttonTitle = managedViewModel.speedTestTitle
+        cell.isButtonEnabled = managedViewModel.canTestSpeed
+        cell.onButtonClicked = { [weak self] in
+            self?.managedViewModel.testSpeed { title, message in
+                guard let self = self else { return }
+                self.reloadManagedRows()
+                if self.view.window != nil { // else the user looks at something else
+                    ErrorPresenter.showErrorAlert(title: title, message: message, from: self)
+                }
+            }
+            self?.reloadManagedRows()
+        }
+        return cell
     }
 
     func startUpdatingRuntimeConfiguration() {
@@ -411,6 +500,16 @@ extension TunnelDetailTableViewController: NSTableViewDelegate {
             return cell
         case .spacerRow:
             return NSView()
+        case .managedNodeRow:
+            let cell: KeyValueRow = tableView.dequeueReusableCell()
+            cell.key = tr(format: "macFieldKey (%@)", modelRow.localizedSectionKeyString())
+            cell.value = managedViewModel.nodeDescription
+            cell.isKeyInBold = true
+            return cell
+        case .managedSettingRow(let setting):
+            return managedSettingCell(setting)
+        case .managedSpeedTestRow:
+            return managedSpeedTestCell()
         case .onDemandRow:
             let cell: KeyValueRow = tableView.dequeueReusableCell()
             cell.key = modelRow.localizedSectionKeyString()

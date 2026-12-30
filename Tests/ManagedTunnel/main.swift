@@ -4,6 +4,7 @@
 // See run.sh.
 
 import Foundation
+import Network
 import NetworkExtension
 import os
 
@@ -65,6 +66,48 @@ check(again == parsed && again.managedLines == parsed.managedLines, "the managed
 let plain = try TunnelConfiguration(fromWgQuickConfig: text.replacingOccurrences(of: "# wgp-", with: "# "))
 check(!plain.isManaged && plain != parsed, "a config without them is a plain tunnel")
 
+let shared = parsed.withManagedValue("stats", "on").withManagedValue("strategy", "awg").withManagedValue("strategy", "tls")
+check(shared.managedValue("stats") == "on" && shared.managedValue("strategy") == "tls" && shared.managedLines.count == 6, "a setting is saved once")
+check(shared != parsed && parsed.managedValue("stats") == nil && shared.managedValue("jumper") == "node-a 127.0.0.1:9", "the rest stays")
+
+let connected = try JSONDecoder().decode(ManagedStatus.self, from: Data("""
+    {"NodeId": "a", "JumperIp": "10.99.0.1", "Transport": "awg", "Jumpers": [{"NodeId": "a", "Port": 1}, {"NodeId": "b"}],
+     "Exits": [{"PeerId": "p1", "Name": "one", "IsDefault": false}, {"PeerId": "p2", "Name": "two", "IsDefault": true}],
+     "PreferredJumper": "b", "AssignedExit": ""}
+    """.utf8))
+check(connected.nodeChoices.map { $0.id } == ["any", "a", "b"], "the nodes to choose from")
+check(connected.exitChoices.map { $0.id } == ["default", "p1", "p2", "none"] && connected.exitChoices[0].name == "default (two)", "the exits")
+
+/// The speed test's result with a node that gives this answer.
+var nodeAnswer = Data()
+let node = try NWListener(using: .tcp, on: 51999)
+node.newConnectionHandler = { connection in
+    connection.start(queue: .global())
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 1000) { request, _, _, _ in
+        check(String(decoding: request ?? Data(), as: UTF8.self).hasPrefix("GET /download?bytes=100000000 HTTP/1.0\r\n"), "the request")
+        connection.send(content: nodeAnswer, contentContext: .finalMessage, completion: .contentProcessed { _ in })
+    }
+}
+func speed() -> Result<Double, Error>? {
+    var result: Result<Double, Error>?
+    let measured = DispatchSemaphore(value: 0)
+    measureDownload(from: "127.0.0.1") {
+        result = $0
+        measured.signal()
+    }
+    check(measured.wait(timeout: .now() + 12) == .success, "the speed test ends")
+    return result
+}
+if case .failure(let error)? = speed() { print("ok: nobody listens: \(error.localizedDescription)") } else { check(false, "nobody listens") }
+let listening = DispatchSemaphore(value: 0)
+node.stateUpdateHandler = { if case .ready = $0 { listening.signal() } }
+node.start(queue: .global())
+check(listening.wait(timeout: .now() + 5) == .success, "a node for the speed test")
+nodeAnswer = Data("HTTP/1.0 200 OK\r\nContent-Length: 20000000\r\n\r\n".utf8) + Data(count: 20_000_000)
+if case .success(let bps)? = speed() { print("ok: \(Int(bps / 1e6)) Mbit/s"); check(bps > 1e6, "a speed") } else { check(false, "the speed test") }
+nodeAnswer = Data("HTTP/1.0 503 Service Unavailable\r\n\r\nbusy".utf8)
+if case .failure(let error)? = speed() { check(error.localizedDescription.contains("503"), "a busy node") } else { check(false, "a busy node") }
+
 openUtun()
 // without the VPN entitlement the system creates no provider; the adapter only needs one for tunnels of its own
 let adapter = WireGuardAdapter(with: NEPacketTunnelProvider()) { _, message in print("go: \(message)") }
@@ -92,11 +135,17 @@ for round in 1...2 { // the system may start a tunnel again in the same process
     var runtime: String?
     for _ in 0..<50 where runtime?.contains("public_key=") != true { // Go starts WireGuard after the settings
         usleep(100_000)
-        runtime = tunnel.runtimeConfiguration()
+        runtime = tunnel.answer(.runtimeConfiguration)
     }
     check(runtime?.contains("endpoint=127.0.0.1:9") == true, "WireGuard runs")
 
+    let status = tunnel.answer(.status).flatMap { try? JSONDecoder().decode(ManagedStatus.self, from: Data($0.utf8)) }
+    check(status?.transport == "plain" && status?.nodeChoices.isEmpty == true, "the status, without the coordinator")
+    let refusal = tunnel.answer(.chooseNode, "node-a")
+    check(refusal != nil && refusal != ManagedMessage.done, "a choice needs the coordinator: \(refusal ?? "")")
+    check(tunnel.answer(.reportSpeed, #"{"Jumper": "node-a", "Transport": "plain", "Bps": 1.5}"#) == ManagedMessage.done, "a report, not shared")
+
     let stopping = Date()
     tunnel.stop()
-    check(Date().timeIntervalSince(stopping) < 6 && tunnel.runtimeConfiguration() == nil, "stop \(round)")
+    check(Date().timeIntervalSince(stopping) < 6 && tunnel.answer(.status) == nil, "stop \(round)")
 }
